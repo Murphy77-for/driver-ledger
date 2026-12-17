@@ -100,7 +100,9 @@ section .amt{background:var(--surface)}
 .ptitle{font-size:22px;font-weight:800;overflow-wrap:anywhere}
 .x{flex:none;width:48px;height:48px;border:0;background:var(--bg);border-radius:24px;font-size:20px}
 
-.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(90px + env(safe-area-inset-bottom,0px));z-index:30;background:var(--ink);color:var(--bg);border-radius:14px;padding:6px 8px 6px 16px;display:flex;align-items:center;gap:12px;font-size:17px;max-width:calc(100% - 32px);box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.toast{position:fixed;right:max(16px,calc((100vw - 560px)/2 + 16px));bottom:calc(10px + env(safe-area-inset-bottom,0px));width:calc((min(100vw,560px) - 42px)*0.565);min-height:56px;z-index:30;background:var(--ink);color:var(--bg);border-radius:14px;padding:4px 6px 4px 12px;display:flex;align-items:center;gap:8px;font-size:15px;line-height:1.2;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.toast span{flex:1;min-width:0;overflow-wrap:anywhere}
+.toast .undo{flex:none}
 .undo{min-height:44px;padding:0 16px;border:0;border-radius:10px;background:var(--bg);color:var(--ink);font-weight:800}
 
 .homehead{display:flex;flex-direction:column;gap:2px;padding-top:16px}
@@ -261,7 +263,7 @@ function toast(msg,undo){
   if(undo)t.append(h('button',{type:'button',class:'undo',onclick:function(){undo();hideToast();}},'復原'));
   t.hidden=false;
   clearTimeout(toastTimer);
-  toastTimer=setTimeout(hideToast,5000);
+  toastTimer=setTimeout(hideToast,4000);
 }
 
 /* ---------- keypad ---------- */
@@ -497,13 +499,17 @@ function renderCheckout(){
     }
     finishBtn.textContent=v.kind==='none'?'完成（先不對帳）':'完成，開新的一天';
   }
-  function copyAll(){
-    var text=buildText(s);
-    var done=function(){toast('已複製，可以貼到 LINE');};
+  function copyText(text,msg){
+    var done=function(){toast(msg);};
     var fail=function(){box.hidden=false;box.value=text;box.focus();box.select();toast('請長按文字，選「拷貝」');};
     try{
       navigator.clipboard.writeText(text).then(done,fail);
     }catch(e){fail();}
+  }
+  function copyAll(){copyText(buildText(s),'已複製，可以貼到 LINE');}
+  function copyShort(){
+    if(!s.entries.length){toast('今天還沒有紀錄');return;}
+    copyText(s.entries.map(function(e){return e.name+e.amt+'元';}).join('\n'),'已複製');
   }
   put(root,
     h('div',{class:'top'},h('div',{class:'bar-head'},
@@ -524,7 +530,8 @@ function renderCheckout(){
     amtEl,
     keypad(function(k){s.actual=applyKey(s.actual||'',k);save();upd();}),
     result,
-    h('button',{type:'button',class:'btn big',id:'copy',onclick:copyAll},'複製流水帳'),
+    h('button',{type:'button',class:'btn big',id:'copy-short',onclick:copyShort},'複製支出帳'),
+    h('button',{type:'button',class:'btn big',id:'copy',onclick:copyAll},'複製完整流水帳'),
     box,
     finishBtn
   );
@@ -578,6 +585,23 @@ function renderEdit(){
   );
 }
 
+/* ---------- history delete ---------- */
+function delRow(rec){
+  var b=h('button',{type:'button',class:'btn','aria-label':'刪除這一天的帳',style:'width:100%;color:var(--bad);border-color:var(--bad)'},'刪除這一天');
+  var armed=null;
+  b.addEventListener('click',function(){
+    if(armed){
+      clearTimeout(armed);
+      state.history=state.history.filter(function(x){return x.id!==rec.id;});
+      save();renderHistory();toast('已刪除');
+      return;
+    }
+    b.textContent='再按一次，確定刪除';
+    armed=setTimeout(function(){armed=null;b.textContent='刪除這一天';},3000);
+  });
+  return h('div',{style:'padding:10px 14px'},b);
+}
+
 /* ---------- backup ---------- */
 function backupBlock(){
   var box=h('textarea',{class:'copybox',id:'backup-box','aria-label':'備份文字',placeholder:'要還原時，把備份文字整段貼在這裡'});
@@ -627,7 +651,8 @@ function renderHistory(){
         ?h('ul',{class:'list'},rec.entries.map(function(e,i){
           return h('li',{class:'row ro'},h('span',{class:'time',text:String(i+1)}),h('span',{class:'nm',text:e.name}),h('span',{class:'am',text:money(e.amt)}));
         }))
-        :h('p',{class:'note'},'這天沒有支出紀錄。')
+        :h('p',{class:'note'},'這天沒有支出紀錄。'),
+      delRow(rec)
     ));
   });
   put(root,backupBlock());
